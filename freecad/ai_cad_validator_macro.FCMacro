@@ -1,0 +1,256 @@
+# -*- coding: utf-8 -*-
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import FreeCAD as App
+import FreeCADGui as Gui
+
+try:
+    from PySide2 import QtCore, QtWidgets
+except ImportError:
+    from PySide import QtCore, QtWidgets
+
+BACKEND_URL = "http://127.0.0.1:8000/validate"
+REPORT_PATH = Path.home() / "cad_validation_report.json"
+
+_last_signature = None
+_timer = None
+
+
+def get_target_object():
+    doc = App.ActiveDocument
+    if doc is None:
+        return None
+
+    sel = Gui.Selection.getSelection()
+    if sel:
+        obj = sel[0]
+        if hasattr(obj, "Shape"):
+            return obj
+
+    for obj in doc.Objects:
+        if hasattr(obj, "Shape"):
+            try:
+                if obj.Shape and not obj.Shape.isNull():
+                    return obj
+            except Exception:
+                pass
+
+    return None
+
+
+def extract_features(obj):
+    shape = obj.Shape
+    bb = shape.BoundBox
+
+    bbox_x = max(float(bb.XLength), 1e-9)
+    bbox_y = max(float(bb.YLength), 1e-9)
+    bbox_z = max(float(bb.ZLength), 1e-9)
+
+    volume = float(shape.Volume)
+    area = float(shape.Area)
+
+    face_count = len(shape.Faces)
+    edge_count = len(shape.Edges)
+    vertex_count = len(shape.Vertexes)
+
+    bbox_volume = bbox_x * bbox_y * bbox_z
+    compactness = volume / (bbox_volume + 1e-9)
+    surface_to_volume = area / (volume + 1e-9) if volume > 0 else 0.0
+
+    aspect_ratio_xy = bbox_x / (bbox_y + 1e-9)
+    aspect_ratio_xz = bbox_x / (bbox_z + 1e-9)
+    aspect_ratio_yz = bbox_y / (bbox_z + 1e-9)
+
+    return {
+        "design_id": f"{App.ActiveDocument.Name}:{obj.Name}",
+        "source": "freecad",
+        "volume": volume,
+        "area": area,
+        "bbox_x": bbox_x,
+        "bbox_y": bbox_y,
+        "bbox_z": bbox_z,
+        "face_count": face_count,
+        "edge_count": edge_count,
+        "vertex_count": vertex_count,
+        "compactness": compactness,
+        "surface_to_volume": surface_to_volume,
+        "aspect_ratio_xy": aspect_ratio_xy,
+        "aspect_ratio_xz": aspect_ratio_xz,
+        "aspect_ratio_yz": aspect_ratio_yz,
+    }
+
+
+def signature_of(obj):
+    shape = obj.Shape
+    bb = shape.BoundBox
+    return (
+        round(float(shape.Volume), 6),
+        round(float(shape.Area), 6),
+        round(float(bb.XLength), 6),
+        round(float(bb.YLength), 6),
+        round(float(bb.ZLength), 6),
+        len(shape.Faces),
+        len(shape.Edges),
+        len(shape.Vertexes),
+    )
+
+
+def post_json(url, payload):
+    data = json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=data,
+        headers={"Content-Type": "application/json; charset=utf-8"},
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            raw = response.read().decode("utf-8", errors="replace")
+            return json.loads(raw)
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"HTTP {e.code}: {body}")
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"Connection error: {e.reason}")
+    except Exception as e:
+        raise RuntimeError(str(e))
+
+
+def show_report(report, silent=False):
+    issues = report.get("issues", [])
+    warnings = report.get("warnings", [])
+    summary = report.get("summary", {})
+    ai = report.get("ai", {})
+
+    lines = []
+    lines.append("=== AI CAD Validation Report ===")
+    lines.append(f"Status: {report.get('status')}")
+    lines.append(f"Risk Score: {summary.get('risk_score')} / 100")
+    lines.append(f"Risk Level: {summary.get('risk_level')}")
+    lines.append(f"Issues: {len(issues)}")
+    lines.append(f"Warnings: {len(warnings)}")
+
+    if issues:
+        lines.append("\nIssues:")
+        for item in issues:
+            lines.append(f"- [{item.get('severity')}] {item.get('message')}")
+            lines.append(f"  Suggestion: {item.get('suggestion')}")
+
+    if warnings:
+        lines.append("\nWarnings:")
+        for item in warnings:
+            lines.append(f"- [{item.get('severity')}] {item.get('message')}")
+            lines.append(f"  Suggestion: {item.get('suggestion')}")
+
+    text = "\n".join(lines)
+    App.Console.PrintMessage(text + "\n")
+    REPORT_PATH.write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    if not silent:
+        QtWidgets.QMessageBox.information(None, "CAD Validation Result", text)
+
+
+def validate_active_object(silent=False):
+    obj = get_target_object()
+    if obj is None:
+        if not silent:
+            QtWidgets.QMessageBox.warning(
+                None,
+                "AI CAD Validation",
+                "No valid solid object found. Select a solid body or open a document with a shape.",
+            )
+        return None
+
+    payload = extract_features(obj)
+
+    try:
+        report = post_json(BACKEND_URL, payload)
+        show_report(report, silent=silent)
+        return report
+    except Exception as e:
+        msg = f"Validation failed: {e}"
+        App.Console.PrintError(msg + "\n")
+        if not silent:
+            QtWidgets.QMessageBox.critical(None, "AI CAD Validation Error", msg)
+        return None
+
+
+def auto_watch():
+    global _last_signature, _timer
+
+    obj = get_target_object()
+    if obj is None:
+        return
+
+    try:
+        sig = signature_of(obj)
+    except Exception:
+        return
+
+    if _last_signature is None:
+        _last_signature = sig
+        return
+
+    if sig != _last_signature:
+        _last_signature = sig
+        validate_active_object(silent=True)
+
+
+def start_live_validation():
+    global _timer
+    if _timer is not None:
+        return
+
+    _timer = QtCore.QTimer()
+    _timer.setInterval(2000)
+    _timer.timeout.connect(auto_watch)
+    _timer.start()
+    App.Console.PrintMessage("AI CAD live validation started.\n")
+
+
+class ValidateNowCommand:
+    def GetResources(self):
+        return {
+            "Pixmap": "",
+            "MenuText": "AI CAD Validate Now",
+            "ToolTip": "Validate the active FreeCAD object using the FastAPI backend",
+        }
+
+    def Activated(self):
+        validate_active_object(silent=False)
+
+    def IsActive(self):
+        return App.ActiveDocument is not None
+
+
+class StartLiveValidationCommand:
+    def GetResources(self):
+        return {
+            "Pixmap": "",
+            "MenuText": "Start AI CAD Live Validation",
+            "ToolTip": "Start polling the active model for changes and auto-validate",
+        }
+
+    def Activated(self):
+        start_live_validation()
+        QtWidgets.QMessageBox.information(
+            None,
+            "AI CAD Validation",
+            "Live validation started. Edit the model and the macro will re-check it automatically.",
+        )
+
+    def IsActive(self):
+        return App.ActiveDocument is not None
+
+
+Gui.addCommand("AI_CAD_Validate_Now", ValidateNowCommand())
+Gui.addCommand("AI_CAD_Start_Live", StartLiveValidationCommand())
+
+# Optional quick start when the macro is executed directly
+start_live_validation()

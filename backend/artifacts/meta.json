@@ -1,0 +1,19 @@
+{
+  "feature_order": [
+    "volume",
+    "area",
+    "bbox_x",
+    "bbox_y",
+    "bbox_z",
+    "face_count",
+    "edge_count",
+    "vertex_count",
+    "compactness",
+    "surface_to_volume",
+    "aspect_ratio_xy",
+    "aspect_ratio_xz",
+    "aspect_ratio_yz"
+  ],
+  "p5": 0.022085014158206084,
+  "p95": 0.14777582554998095
+}

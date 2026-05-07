@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI CAD Validation Dashboard</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 24px;
+      background: #f6f7fb;
+      color: #1f2937;
+    }
+    .card {
+      background: white;
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 18px;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.06);
+    }
+    textarea {
+      width: 100%;
+      height: 220px;
+      font-family: monospace;
+      font-size: 14px;
+      padding: 12px;
+      box-sizing: border-box;
+    }
+    button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 10px;
+      background: #0ea5e9;
+      color: white;
+      cursor: pointer;
+      margin-right: 10px;
+    }
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: #0b1020;
+      color: #e5e7eb;
+      padding: 16px;
+      border-radius: 12px;
+      overflow-x: auto;
+    }
+    .status {
+      font-size: 22px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>AI-Integrated CAD Validation System</h1>
+    <p>Paste CAD feature JSON here, or let FreeCAD macro send it automatically.</p>
+
+    <textarea id="payload">
+{
+  "design_id": "sample_part_01",
+  "source": "manual",
+  "volume": 120000.0,
+  "area": 42000.0,
+  "bbox_x": 220.0,
+  "bbox_y": 90.0,
+  "bbox_z": 60.0,
+  "face_count": 48,
+  "edge_count": 96,
+  "vertex_count": 40,
+  "compactness": 0.11,
+  "surface_to_volume": 0.35,
+  "aspect_ratio_xy": 2.44,
+  "aspect_ratio_xz": 3.66,
+  "aspect_ratio_yz": 1.50
+}
+    </textarea>
+    <br /><br />
+    <button onclick="validateNow()">Validate JSON</button>
+    <button onclick="loadLatest()">Refresh Latest Report</button>
+  </div>
+
+  <div class="card">
+    <div class="status" id="status">Status: waiting</div>
+    <div id="summary"></div>
+  </div>
+
+  <div class="card">
+    <h2>Latest Validation Report</h2>
+    <pre id="report">No report yet.</pre>
+  </div>
+
+  <script>
+    async function validateNow() {
+      const raw = document.getElementById("payload").value;
+      try {
+        const body = JSON.parse(raw);
+        const res = await fetch("/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        renderReport(data);
+      } catch (err) {
+        document.getElementById("report").textContent = "Error: " + err.message;
+      }
+    }
+
+    async function loadLatest() {
+      try {
+        const res = await fetch("/latest-report");
+        const data = await res.json();
+        renderReport(data);
+      } catch (err) {
+        document.getElementById("report").textContent = "Error: " + err.message;
+      }
+    }
+
+    function renderReport(data) {
+      document.getElementById("report").textContent = JSON.stringify(data, null, 2);
+      if (data.status) {
+        document.getElementById("status").textContent = "Status: " + data.status;
+      }
+      if (data.summary) {
+        document.getElementById("summary").innerHTML =
+          "<p><b>Risk Score:</b> " + data.summary.risk_score +
+          " | <b>Risk Level:</b> " + data.summary.risk_level +
+          " | <b>Issues:</b> " + data.summary.issue_count +
+          " | <b>Warnings:</b> " + data.summary.warning_count + "</p>";
+      }
+    }
+
+    loadLatest();
+    setInterval(loadLatest, 3000);
+  </script>
+</body>
+</html>

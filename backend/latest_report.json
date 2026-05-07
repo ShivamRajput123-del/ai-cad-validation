@@ -1,0 +1,91 @@
+{
+  "timestamp": "2026-04-12 21:52:45",
+  "design_id": "Unnamed3:Pad",
+  "source": "freecad",
+  "material": null,
+  "status": "REVIEW",
+  "metrics": {
+    "design_id": "Unnamed3:Pad",
+    "source": "freecad",
+    "material": null,
+    "volume": 20125.826591249952,
+    "area": 7501.0621559885185,
+    "bbox_x": 86.65253799999999,
+    "bbox_y": 28.177965,
+    "bbox_z": 10.0,
+    "face_count": 9,
+    "edge_count": 21,
+    "vertex_count": 14,
+    "compactness": 0.8242573217045812,
+    "surface_to_volume": 0.37270827719690947,
+    "aspect_ratio_xy": 3.0751879348606193,
+    "aspect_ratio_xz": 8.665253799133474,
+    "aspect_ratio_yz": 2.8177964997182205,
+    "selected_subelements": [
+      "Face9"
+    ]
+  },
+  "ai": {
+    "risk_score": 31,
+    "rule_score": 8,
+    "iso_score": 100,
+    "risk_level": "MEDIUM",
+    "is_anomaly": false,
+    "rule_reasons": [
+      "Moderate aspect ratio 8.7"
+    ],
+    "feature_order": [
+      "volume",
+      "area",
+      "bbox_x",
+      "bbox_y",
+      "bbox_z",
+      "face_count",
+      "edge_count",
+      "vertex_count",
+      "compactness",
+      "surface_to_volume",
+      "aspect_ratio_xy",
+      "aspect_ratio_xz",
+      "aspect_ratio_yz"
+    ]
+  },
+  "issues": [],
+  "warnings": [
+    {
+      "type": "HIGH_SLENDERNESS",
+      "severity": "MEDIUM",
+      "message": "Aspect ratio 8.7 \u2014 slender geometry may flex or break.",
+      "evidence": [
+        "max_aspect_ratio=8.7"
+      ],
+      "fix": "Review loading conditions. Consider adding support features."
+    }
+  ],
+  "llm": {
+    "summary": "The geometry has a HIGH_SLENDERNESS warning, which may cause the object to flex or break under certain loading conditions.",
+    "problems": [
+      {
+        "type": "HIGH_SLENDERNESS",
+        "severity": "MEDIUM",
+        "why_it_matters": "The object may flex or break under certain loading conditions.",
+        "evidence": [
+          "max_aspect_ratio=8.7"
+        ],
+        "fix": "Review loading conditions. Consider adding support features."
+      }
+    ],
+    "overall_fix": "Review loading conditions and consider adding support features.",
+    "highlight": {
+      "target": "none",
+      "color": "yellow"
+    },
+    "status": "REVIEW"
+  },
+  "summary": {
+    "issue_count": 0,
+    "warning_count": 1,
+    "risk_score": 31,
+    "risk_level": "MEDIUM"
+  }
+}
